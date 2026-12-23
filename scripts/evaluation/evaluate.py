@@ -503,6 +503,29 @@ def evaluate_entry(
     return result
 
 
+def _merge_tag_results(previous: dict, result: dict) -> dict:
+    """Merge a filtered evaluation with the previous result for the same question."""
+    merged = previous.copy()
+    # A rerun with all-null assertions has no numeric score. Skipped tags
+    # have no assertion entry at all and keep their previous score.
+    merged["tag_scores"] = {
+        tag: score for tag, score in previous.get("tag_scores", {}).items()
+        if tag not in result["assertion_scores"]
+    }
+    merged["tag_scores"].update(result["tag_scores"])
+    merged["assertion_scores"] = {**merged.get("assertion_scores", {}), **result["assertion_scores"]}
+    merged["tag_reasoning"]    = {**merged.get("tag_reasoning", {}),    **result["tag_reasoning"]}
+    all_scores = list(merged["tag_scores"].values())
+    merged["overall_score"] = round(sum(all_scores) / len(all_scores), 3) if all_scores else None
+    old_usage = merged.get("token_usage", {})
+    new_usage = result.get("token_usage", {})
+    merged["token_usage"] = {
+        k: old_usage.get(k, 0) + new_usage.get(k, 0)
+        for k in ("input_tokens", "output_tokens", "total_tokens")
+    }
+    return merged
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -836,18 +859,7 @@ def main():
         q = result.get("question", "")
         if not (tag_filter and q in existing):
             return result
-        merged = {**existing[q]}
-        merged["tag_scores"]       = {**merged.get("tag_scores", {}),       **result["tag_scores"]}
-        merged["assertion_scores"] = {**merged.get("assertion_scores", {}), **result["assertion_scores"]}
-        merged["tag_reasoning"]    = {**merged.get("tag_reasoning", {}),    **result["tag_reasoning"]}
-        all_scores = list(merged["tag_scores"].values())
-        merged["overall_score"] = round(sum(all_scores) / len(all_scores), 3) if all_scores else None
-        old_usage = merged.get("token_usage", {})
-        new_usage = result.get("token_usage", {})
-        merged["token_usage"] = {
-            k: old_usage.get(k, 0) + new_usage.get(k, 0)
-            for k in ("input_tokens", "output_tokens", "total_tokens")
-        }
+        merged = _merge_tag_results(existing[q], result)
         existing[q] = merged  # update in-place so _flush picks up the merged version
         return merged
 
