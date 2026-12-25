@@ -844,12 +844,13 @@ def _resolve_run(
         # Slug uniquely identifies the run — skip provider name filter so display
         # labels (e.g. "claude-haiku", "claude-opus") can differ from the DB column.
     else:
-        runs = list_runs(provider=provider)
+        runs = list_runs(provider=provider, eval_run_id=eval_slug)
         # list_runs returns rows with eval_file; prefer runs that have eval data
         runs_with_eval = runs[runs["eval_file"].notna()] if not runs.empty and "eval_file" in runs.columns else runs
         if runs_with_eval.empty:
             if runs.empty:
-                print(f"  WARNING: no registered runs found for provider '{provider}'", file=sys.stderr)
+                detail = f" and eval run '{eval_slug}'" if eval_slug else ""
+                print(f"  WARNING: no registered runs found for provider '{provider}'{detail}", file=sys.stderr)
                 return None
             runs_with_eval = runs  # fall back to all runs
 
@@ -858,11 +859,11 @@ def _resolve_run(
         if not inf_run_id:
             print(f"  WARNING: latest run for '{provider}' has no inf_run_id", file=sys.stderr)
             return None
-        df = query_runs(inf_run_id=inf_run_id)
+        # A single inference can have several evaluations. Expand only the selected DB row.
+        df = query_runs(run_id=int(latest["id"]))
         if df.empty:
             print(f"  WARNING: query_runs returned empty for '{provider}' slug '{inf_run_id}'", file=sys.stderr)
             return None
-        df = df[df["provider"] == provider] if "provider" in df.columns else df
 
     if df.empty:
         print(f"  WARNING: no rows for provider '{provider}' after filtering", file=sys.stderr)

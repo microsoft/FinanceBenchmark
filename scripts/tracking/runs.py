@@ -192,16 +192,20 @@ def query_runs(
     inf_run_id: Optional[str | list[str]] = None,
     inference_config_hash: Optional[str] = None,
     eval_run_id: Optional[str | list[str]] = None,
+    run_id: Optional[int] = None,
 ) -> pd.DataFrame:
     """Return a flat DataFrame with one row per (run, question).
 
     Filters are ANDed together; None means no filter on that column.
     inf_run_id and eval_run_id accept a single string or a list of strings.
+    run_id selects a single registration by its integer database ID.
     """
     db_path = db_path or _DEFAULT_DB
     conn = init_db(db_path)
 
-    where, params = _build_where_clause(provider, model, judge, inf_run_id, inference_config_hash, eval_run_id=eval_run_id)
+    where, params = _build_where_clause(
+        provider, model, judge, inf_run_id, inference_config_hash, run_id=run_id, eval_run_id=eval_run_id
+    )
     runs  = conn.execute(f"SELECT * FROM runs {where}", params).fetchall()
 
     if not runs:
